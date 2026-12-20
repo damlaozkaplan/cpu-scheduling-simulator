@@ -2,7 +2,7 @@
 # CPU İşlemci Zamanlama Simülatörü
 
 **Öğrenci:** Damla Özkaplan  
-**Öğrenci No:** B2581.0101.27  
+**Öğrenci No:** B2581.010127  
 **Ders:** UYB207 - İşletim Sistemleri
 
 ## Proje Hakkında
