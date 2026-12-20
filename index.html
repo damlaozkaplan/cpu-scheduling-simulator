@@ -1,0 +1,263 @@
+
+
+<!DOCTYPE html>
+
+<html lang="tr">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>CPU İşlemci Zamanlama Simülatörü</title>
+
+<style>
+
+body{font-family:Arial;background:#eef2ff;margin:0;padding:25px;color:#202b45}
+
+.container{max-width:850px;margin:auto;background:white;padding:25px;border-radius:15px;box-shadow:0 4px 15px #ccd}
+
+h1{text-align:center;color:#3156c9}
+
+input,select,button{padding:11px;margin:6px;border:1px solid #bbb;border-radius:6px}
+
+button{background:#3156c9;color:white;cursor:pointer;border:0}
+
+button:hover{background:#203d9c}
+
+table{width:100%;border-collapse:collapse;margin-top:15px}
+
+th,td{border:1px solid #ccc;padding:10px;text-align:center}
+
+th{background:#dce5ff}
+
+.result{background:#e9f8ee;padding:15px;margin-top:15px;border-radius:8px}
+
+#timeline{display:flex;flex-wrap:wrap;margin-top:15px}
+
+.block{padding:15px 8px;background:#6385e8;color:white;border:2px solid white;text-align:center;min-width:45px}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CPU İşlemci Zamanlama Simülatörü</h1>
+
+<p>İşletim sistemlerinde işlemci zamanlama algoritmalarını simüle edin.</p>
+
+<label>Algoritma:</label>
+
+<select id="algorithm">
+
+<option value="fcfs">FCFS</option>
+
+<option value="sjf">SJF</option>
+
+<option value="rr">Round Robin</option>
+
+</select>
+
+<label>Quantum:</label>
+
+<input id="quantum" type="number" value="2" min="1">
+
+<h3>İşlem Ekle</h3>
+
+<input id="pid" placeholder="İşlem adı (P1)">
+
+<input id="arrival" type="number" placeholder="Geliş zamanı" min="0">
+
+<input id="burst" type="number" placeholder="Çalışma süresi" min="1">
+
+<button onclick="addProcess()">İşlem Ekle</button>
+
+<button onclick="runSimulation()">Simülasyonu Başlat</button>
+
+<button onclick="resetAll()">Temizle</button>
+
+<table>
+
+<thead><tr><th>İşlem</th><th>Geliş</th><th>Çalışma</th></tr></thead>
+
+<tbody id="processTable"></tbody>
+
+</table>
+
+<div class="result" id="results">Simülasyon sonuçları burada gösterilecektir.</div>
+
+<h3>Gantt Şeması</h3>
+
+<div id="timeline"></div>
+
+</div>
+
+<script>
+
+let processes=[];
+
+function addProcess(){
+
+let pid=document.getElementById("pid").value.trim();
+
+let arrival=Number(document.getElementById("arrival").value);
+
+let burst=Number(document.getElementById("burst").value);
+
+if(!pid||!Number.isInteger(arrival)||arrival<0||!Number.isInteger(burst)||burst<1){
+
+alert("Lütfen geçerli işlem bilgileri girin.");return;
+
+}
+
+if(processes.some(p=>p.pid===pid)){alert("Bu işlem adı zaten kullanılıyor.");return;}
+
+processes.push({pid,arrival,burst});
+
+document.getElementById("pid").value="";
+
+document.getElementById("arrival").value="";
+
+document.getElementById("burst").value="";
+
+showProcesses();
+
+}
+
+function showProcesses(){
+
+document.getElementById("processTable").innerHTML=processes.map(p=>
+
+`<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td></tr>`).join("");
+
+}
+
+function runSimulation(){
+
+if(!processes.length){alert("Önce işlem ekleyin.");return;}
+
+let algo=document.getElementById("algorithm").value;
+
+let list=processes.map(p=>({...p,remaining:p.burst,completion:0,waiting:0}));
+
+let time=0, gantt=[], completed=0;
+
+if(algo==="fcfs"){
+
+list.sort((a,b)=>a.arrival-b.arrival);
+
+for(let p of list){
+
+if(time<p.arrival)time=p.arrival;
+
+let start=time;time+=p.burst;
+
+p.completion=time;
+
+gantt.push({pid:p.pid,start,end:time});
+
+}
+
+}
+
+else if(algo==="sjf"){
+
+while(completed<list.length){
+
+let available=list.filter(p=>p.completion===0&&p.arrival<=time);
+
+if(!available.length){time=Math.min(...list.filter(p=>p.completion===0).map(p=>p.arrival));continue;}
+
+available.sort((a,b)=>a.burst-b.burst||a.arrival-b.arrival);
+
+let p=available[0],start=time;
+
+time+=p.burst;p.completion=time;completed++;
+
+gantt.push({pid:p.pid,start,end:time});
+
+}
+
+}
+
+else{
+
+let queue=[],remaining=[...list].sort((a,b)=>a.arrival-b.arrival);
+
+while(completed<list.length){
+
+while(remaining.length&&remaining[0].arrival<=time)queue.push(remaining.shift());
+
+if(!queue.length){time=remaining[0].arrival;continue;}
+
+let p=queue.shift(),start=time;
+
+let q=Math.max(1,Number(document.getElementById("quantum").value)||1);
+
+let run=Math.min(q,p.remaining);
+
+time+=run;p.remaining-=run;
+
+gantt.push({pid:p.pid,start,end:time});
+
+while(remaining.length&&remaining[0].arrival<=time)queue.push(remaining.shift());
+
+if(p.remaining>0)queue.push(p);
+
+else{p.completion=time;completed++;}
+
+}
+
+}
+
+let totalWaiting=0,totalTurnaround=0;
+
+list.forEach(p=>{
+
+let turnaround=p.completion-p.arrival;
+
+p.waiting=turnaround-p.burst;
+
+totalWaiting+=p.waiting;
+
+totalTurnaround+=turnaround;
+
+});
+
+document.getElementById("results").innerHTML=
+
+`<b>Algoritma:</b> ${algo.toUpperCase()}<br>
+
+<b>Ortalama bekleme süresi:</b> ${(totalWaiting/list.length).toFixed(2)}<br>
+
+<b>Ortalama tamamlanma süresi:</b> ${(totalTurnaround/list.length).toFixed(2)}<br>
+
+<b>İşlem sayısı:</b> ${list.length}`;
+
+document.getElementById("timeline").innerHTML=gantt.map(g=>
+
+`<div class="block">${g.pid}<br>${g.start}-${g.end}</div>`).join("");
+
+}
+
+function resetAll(){
+
+processes=[];
+
+showProcesses();
+
+document.getElementById("results").innerHTML="Simülasyon sonuçları burada gösterilecektir.";
+
+document.getElementById("timeline").innerHTML="";
+
+}
+
+</script>
+
+</body>
+
+</html>
